@@ -1,0 +1,66 @@
+name: Build Marp course
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '3/3. ИСПДн.md'
+      - '7/7. ИСПДн.md'
+      - 'index.html'
+      - '.github/workflows/marp.yml'
+  workflow_dispatch:
+    inputs:
+      publish_pages:
+        description: 'Publish the two presentations to GitHub Pages'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Marp CLI
+        run: npm install --global @marp-team/marp-cli@4.5.1
+      - name: Build HTML and PowerPoint
+        run: |
+          mkdir -p dist/3/output dist/7/output
+          marp '3/3. ИСПДн.md' --html -o 'dist/3/output/3. ИСПДн.html'
+          marp '7/7. ИСПДн.md' --html -o 'dist/7/output/7. ИСПДн.html'
+          marp '3/3. ИСПДн.md' --pptx -o 'dist/3/output/3. ИСПДн.pptx'
+          marp '7/7. ИСПДн.md' --pptx -o 'dist/7/output/7. ИСПДн.pptx'
+          cp index.html dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: course-presentations
+          path: dist/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_pages
+        with:
+          path: dist/
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_pages
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish Pages
+        id: publish
+        uses: actions/deploy-pages@v4
